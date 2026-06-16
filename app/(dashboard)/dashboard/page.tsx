@@ -8,25 +8,23 @@ export default async function DashboardPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', user.id)
-    .single()
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
 
-  // Get accepted friend IDs
-  const { data: friendships } = await supabase
-    .from('friendships')
-    .select('requester_id, addressee_id')
-    .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`)
-    .eq('status', 'accepted')
+  // Fetch profile and friendships in parallel
+  const [{ data: profile }, { data: friendships }] = await Promise.all([
+    supabase.from('profiles').select('*').eq('id', user.id).single(),
+    supabase
+      .from('friendships')
+      .select('requester_id, addressee_id')
+      .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`)
+      .eq('status', 'accepted'),
+  ])
 
   const friendIds = (friendships ?? []).map(f =>
     f.requester_id === user.id ? f.addressee_id : f.requester_id
   )
 
   // Get shared completed todos from friends (last 7 days)
-  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
   const { data: feedItems } = friendIds.length > 0
     ? await supabase
         .from('todos')

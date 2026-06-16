@@ -9,19 +9,14 @@ export default async function FriendBoardPage({ params }: { params: Promise<{ id
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  // Verify they are actually friends
-  const { data: friendship } = await supabase
-    .from('friendships')
-    .select('id')
-    .eq('status', 'accepted')
-    .or(
-      `and(requester_id.eq.${user.id},addressee_id.eq.${friendId}),and(addressee_id.eq.${user.id},requester_id.eq.${friendId})`
-    )
-    .single()
-
-  if (!friendship) notFound()
-
-  const [{ data: friendProfile }, { data: todos }] = await Promise.all([
+  // Run friendship check, profile fetch, and todos in parallel
+  const [{ data: friendship }, { data: friendProfile }, { data: todos }] = await Promise.all([
+    supabase
+      .from('friendships')
+      .select('id')
+      .eq('status', 'accepted')
+      .or(`and(requester_id.eq.${user.id},addressee_id.eq.${friendId}),and(addressee_id.eq.${user.id},requester_id.eq.${friendId})`)
+      .single(),
     supabase.from('profiles').select('*').eq('id', friendId).single(),
     supabase
       .from('todos')
@@ -31,6 +26,8 @@ export default async function FriendBoardPage({ params }: { params: Promise<{ id
       .order('completed', { ascending: true })
       .order('created_at', { ascending: false }),
   ])
+
+  if (!friendship) notFound()
 
   if (!friendProfile) notFound()
 
